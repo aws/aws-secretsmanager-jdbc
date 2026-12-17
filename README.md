@@ -129,3 +129,21 @@ For more information about Post-Quantum TLS in the AWS SDK, see the [AWS SDK for
 **NOTE**: PQ-TLS uses the AWS Common Runtime (CRT) which relies on system libraries and may not work as expected on macOS or Windows at this time ([ref](https://github.com/awslabs/aws-crt-java#tls-behavior)).
 
 If this driver is running on EKS, the library could pick up the credentials of the node it is running on instead of the service account role ([issue](https://github.com/aws/aws-secretsmanager-jdbc/issues/55)). To address this, add version `2` of `software.amazon.awssdk:sts` to your Gradle/Maven project file as a dependency.
+
+## Secret cache refresh interval
+
+To change how often the driver checks for updated secrets, set `drivers.cacheItemTTL` in
+`secretsmanager.properties`. For example, to set a cache time to live (TTL) of 15 minutes:
+
+```properties
+drivers.cacheItemTTL=900000
+```
+
+A non-blank `AWS_SECRET_JDBC_CACHE_ITEM_TTL` environment variable takes precedence over the property.
+Use a positive whole number of milliseconds. Invalid values cause driver initialisation to fail,
+including when a driver registers itself on class loading.
+
+If neither is set, the caching library keeps its default TTL of one hour. The library picks a refresh
+interval between 50% and 100% of the TTL. It checks for updates on the first request after that interval.
+This setting applies only when the driver creates its own default cache. Constructors that take
+a cache, cache configuration, client or client builder keep their existing behaviour.

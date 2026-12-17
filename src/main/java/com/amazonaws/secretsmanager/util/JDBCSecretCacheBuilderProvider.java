@@ -2,8 +2,12 @@ package com.amazonaws.secretsmanager.util;
 
 import java.net.URI;
 
+import com.amazonaws.secretsmanager.caching.SecretCache;
+import com.amazonaws.secretsmanager.caching.SecretCacheConfiguration;
+import com.amazonaws.secretsmanager.caching.cache.internal.VersionInfo;
 import com.amazonaws.secretsmanager.sql.AWSSecretsManagerDriver;
 
+import software.amazon.awssdk.core.client.config.SdkAdvancedClientOption;
 import software.amazon.awssdk.http.crt.AwsCrtHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
@@ -40,6 +44,9 @@ public class JDBCSecretCacheBuilderProvider {
 
     static final String REGION_ENVIRONMENT_VARIABLE = "AWS_SECRET_JDBC_REGION";
 
+    private static final String CACHE_ITEM_TTL_PROPERTY = AWSSecretsManagerDriver.PROPERTY_PREFIX + ".cacheItemTTL";
+    private static final String CACHE_ITEM_TTL_ENVIRONMENT_VARIABLE = "AWS_SECRET_JDBC_CACHE_ITEM_TTL";
+
     private Config configFile;
 
     /**
@@ -55,6 +62,40 @@ public class JDBCSecretCacheBuilderProvider {
      */
     public JDBCSecretCacheBuilderProvider(Config config) {
         configFile = config;
+    }
+
+    /**
+     * Builds the driver's cache, giving a non-blank environment override precedence over the property.
+     *
+     * @return the configured cache
+     * @throws PropertyException if the cache item TTL is invalid
+     */
+    public SecretCache buildCache() {
+        String source = CACHE_ITEM_TTL_ENVIRONMENT_VARIABLE;
+        String value = System.getenv(source);
+        if (StringUtils.isBlank(value)) {
+            source = CACHE_ITEM_TTL_PROPERTY;
+            value = configFile.getStringPropertyWithDefault(source, null);
+        }
+        if (value == null) {
+            return new SecretCache(build());
+        }
+
+        long ttl;
+        try {
+            ttl = Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new PropertyException(source + " must be a whole number of milliseconds.", e);
+        }
+        // The cache adds the refresh interval to the current time in milliseconds.
+        if (ttl <= 0 || ttl > Long.MAX_VALUE - System.currentTimeMillis()) {
+            throw new PropertyException(source + " must be positive and fit in a refresh timestamp.");
+        }
+
+        // SecretCache only adds its user agent automatically when given a client builder.
+        SecretsManagerClient client = build().overrideConfiguration(override ->
+                override.putAdvancedOption(SdkAdvancedClientOption.USER_AGENT_SUFFIX, VersionInfo.USER_AGENT)).build();
+        return new SecretCache(new SecretCacheConfiguration().withCacheItemTTL(ttl).withClient(client));
     }
 
     /**

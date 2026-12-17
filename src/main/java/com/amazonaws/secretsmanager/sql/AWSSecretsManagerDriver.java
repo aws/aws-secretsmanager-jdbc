@@ -125,10 +125,12 @@ public abstract class AWSSecretsManagerDriver implements Driver {
 
     /**
      * Constructs the driver setting the properties from the properties file using system properties as defaults.
-     * Instantiates the secret cache with default options.
+     * Instantiates the secret cache with the configured driver options.
      */
+    @SuppressFBWarnings(value = "CT_CONSTRUCTOR_THROW",
+            justification = "Cache settings are validated before the driver is initialised or registered.")
     protected AWSSecretsManagerDriver() {
-        this(new JDBCSecretCacheBuilderProvider().build());
+        this(new JDBCSecretCacheBuilderProvider().buildCache());
     }
 
 
